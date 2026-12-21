@@ -49,10 +49,10 @@ def update(target, stamp, distribution=False):
     if git('status', '--porcelain') or not git('branch', '--show-current'):
         raise SystemExit('Begin on a clean local branch.')
     if distribution:
-        tracking = 'refs/remotes/origin/patchable'
+        tracking = 'refs/remotes/origin/main'
         old = git('merge-base', 'HEAD', tracking)
         subprocess.run(['git', 'fetch', '--no-tags', 'origin',
-                        '+refs/heads/patchable:' + tracking], check=True)
+                        '+refs/heads/main:' + tracking], check=True)
         new = git('rev-parse', tracking)
     else:
         old = git('rev-parse', base() + '^{commit}')

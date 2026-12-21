@@ -6,29 +6,17 @@ The shared branch adds build commands and agent instructions. All application co
 
 ## First install on each Mac
 
-Allow at least 15 GB free for dependencies and several builds. Install Git 2.38 or newer, Xcode Command Line Tools with Swift, Python 3.9+, Node 24, and the pnpm version pinned in package.json. Configure a Git name and email for your patches. Run these commands in Terminal as your regular user.
+Allow at least 15 GB free for dependencies and several builds. Install Git 2.38 or newer, Xcode Command Line Tools with Swift, Python 3.9+ and Node.js 24 with npm. Configure a Git name and email for personal commits. Run these commands in Terminal as your regular user.
 
 ```sh
-git clone --branch patchable --single-branch https://github.com/Edgar-P-yan/orca.git orca-patchable
+git clone https://github.com/Edgar-P-yan/orca-patchable.git
 cd orca-patchable
-git switch -c my-orca
-node -p "require('./package.json').packageManager.split('+')[0]"
+./install.command
 ```
 
-If you need the exact pnpm version, one local install option is
+The installer selects the pinned pnpm version and, if needed, installs it under `~/.local/share/orca-tools`. It creates a personal branch called `my-orca` when run from `main`. It installs dependencies in the clone, registers the official upstream remote, links `~/.local/bin/orca-patchable`, and builds and tests both applications. Leave the clone in its original location. One clone controls this installation per macOS account. The first run downloads pinned dependencies and compiles native helpers. The two builds can take several minutes.
 
-```sh
-npm install --prefix "$HOME/.local/share/orca-tools" "$(node -p "require('./package.json').packageManager.split('+')[0]")"
-export PATH="$HOME/.local/share/orca-tools/node_modules/.bin:$HOME/.local/bin:$PATH"
-```
-
-Keep these directories in your shell PATH if you use them. Then run
-
-```sh
-./config/patchable/patchable setup
-```
-
-Setup installs the clone dependencies, registers the official upstream remote, links `~/.local/bin/orca-patchable`, and builds and tests both applications. Leave the clone in its original location. One clone controls this installation per macOS account. Use the full command path if it isn't on PATH. The first run downloads pinned dependencies and compiles native helpers. The two builds can take several minutes.
+If the command is missing from your terminal PATH, use `~/.local/bin/orca-patchable` or add `export PATH="$HOME/.local/bin:$PATH"` to your shell configuration. If setup is interrupted, rerun `./install.command` in the same folder. After a successful install use the commands below for updates.
 
 Open **Orca Patchable** from your home Applications folder in Finder. Complete onboarding and add the cloned folder as a project. Start a Codex or Claude session there. The agent instructions and the [repo skill](../../.agents/skills/orca-patchable/SKILL.md) travel with your clone.
 
@@ -50,7 +38,7 @@ After installation, quit and reopen **Orca Patchable** when convenient. You can 
 | `orca-patchable install`          | Require a clean commit matching Dev's tree. Rebuild independently, verify startup, tag the commit, retain the previous release and atomically change the Stable selection. |
 | `orca-patchable test stable`      | Verify the selected Stable launcher using a temporary profile.                                                                                                             |
 | `orca-patchable rollback`         | Test and swap the previous and current Stable selections. Run again to switch back.                                                                                        |
-| `orca-patchable sync`             | Fetch the shared Patchable branch and replay your local commits on top.                                                                                                    |
+| `orca-patchable sync`             | Fetch the shared main branch and replay your local commits on top.                                                                                                         |
 | `orca-patchable update vX.Y.Z`    | Fetch a specific release directly from stablyai/orca and replay the whole patch series.                                                                                    |
 | `orca-patchable audit CHECKPOINT` | Compare the patch series before and after the update using its printed recovery tag.                                                                                       |
 
@@ -58,7 +46,7 @@ For a manual patch, work on your personal branch. Review and stage the intended 
 
 ## Updates and recovery
 
-**Recommended for users** — Stay on a personal branch based on origin/patchable. Run `orca-patchable sync` from a clean working tree. This updates your clone only. Check the diff, rerun the project checks and `orca-patchable dev`, then install after review. Regular users need no push access. Keep personal work as small local commits. Use a separate personal remote if you want to back up your branch or move those patches to another Mac.
+**Recommended for users** — Stay on a personal branch based on origin/main. Run `orca-patchable sync` from a clean working tree. This updates your clone only. Check the diff, rerun the project checks and `orca-patchable dev`, then install after review. Regular users need no push access. Keep personal work as small local commits. Use a separate personal remote if you want to back up your branch or move those patches to another Mac.
 
 **Direct upstream updates** — If the distribution has not picked up a desired fix, use a separate branch and `orca-patchable update vX.Y.Z` with an actual release tag. The official remote must be `https://github.com/stablyai/orca.git`. This route rebases the distribution tooling and your own patches onto the official release. Use it consistently on that branch. Mixing the two histories can duplicate patches. Distribution maintainers should publish a new branch for an incompatible history change and coordinate migration with users.
 
