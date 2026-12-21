@@ -1,3 +1,4 @@
+import { RepoMark } from '@/components/repo/RepoMark'
 import { useTranslate } from '@/i18n/use-translate'
 import { useState } from 'react'
 import { ArrowLeft, Plus, Terminal } from 'lucide-react'
@@ -105,7 +106,12 @@ export function NewSessionMenu({ group, projects }: { group: Group; projects: Pr
         ) : (
           sources.map((project) => (
             <div key={project.id}>
-              <DropdownMenuLabel>{project.name}</DropdownMenuLabel>
+              <DropdownMenuLabel>
+                <span className="flex items-center gap-1.5">
+                  {project.repo && <RepoMark repo={project.repo} size="md" />}
+                  <span className="truncate">{project.name}</span>
+                </span>
+              </DropdownMenuLabel>
               {project.workspaces.map((workspace) => (
                 <DropdownMenuItem
                   key={getPaletteWorktreeIdentity(workspace)}

@@ -18,14 +18,15 @@ import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { TabColorPickerRow } from './TabColorPickerRow'
 
 type SortableTabContextMenuProps = {
+  children?: React.ReactNode
   tab: Pick<TerminalTab, 'id' | 'worktreeId' | 'color'>
   unifiedTabId: string
   groupId: string
   isActive: boolean
   open: boolean
   tabCount: number
-  hasTabsToRight: boolean
-  hasTabsToLeft: boolean
+  hasTabsToRight?: boolean
+  hasTabsToLeft?: boolean
   isPinned: boolean
   /** See `SortableTabProps.closable`. */
   closable?: boolean
@@ -38,8 +39,8 @@ type SortableTabContextMenuProps = {
   onActivate: (tabId: string) => void
   onClose: (tabId: string) => void
   onCloseOthers: (tabId: string) => void
-  onCloseToRight: (tabId: string) => void
-  onCloseToLeft: (tabId: string) => void
+  onCloseToRight?: (tabId: string) => void
+  onCloseToLeft?: (tabId: string) => void
   onCloseSplitPane?: () => void
   onRenameOpen: () => void
   onSetTabColor: (tabId: string, color: string | null) => void
@@ -54,6 +55,7 @@ type SortableTabContextMenuProps = {
 }
 
 export function SortableTabContextMenu({
+  children,
   tab,
   unifiedTabId,
   groupId,
@@ -100,6 +102,7 @@ export function SortableTabContextMenu({
 
   return (
     <ContextMenuContent animation="none" className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
+      {children}
       <TerminalTabSplitMenuSection
         unifiedTabId={unifiedTabId}
         groupId={groupId}

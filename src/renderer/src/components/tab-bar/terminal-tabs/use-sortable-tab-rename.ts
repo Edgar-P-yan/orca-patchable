@@ -11,6 +11,7 @@ export function useSortableTabRename({
   title,
   customTitle,
   onSetCustomTitle,
+  listenForRequests = true,
   renamable = true
 }: {
   tabId: string
@@ -19,6 +20,8 @@ export function useSortableTabRename({
   onSetCustomTitle: (tabId: string, title: string | null) => void
   /** False for a tab whose name is fixed, such as a bot's Home. */
   renamable?: boolean
+  /** Only the tab strip should handle the global rename shortcut. */
+  listenForRequests?: boolean
 }) {
   const [isEditing, setIsEditing] = useState(false)
   const [renameValue, setRenameValue] = useState('')
@@ -84,6 +87,9 @@ export function useSortableTabRename({
   }, [handleRenameOpen])
 
   useEffect(() => {
+    if (!listenForRequests) {
+      return
+    }
     const onRenameRequest = (event: Event): void => {
       const detail = (event as CustomEvent<RenameTerminalTabDetail | undefined>).detail
       if (detail?.tabId !== tabId) {
@@ -93,7 +99,7 @@ export function useSortableTabRename({
     }
     window.addEventListener(RENAME_TERMINAL_TAB_EVENT, onRenameRequest)
     return () => window.removeEventListener(RENAME_TERMINAL_TAB_EVENT, onRenameRequest)
-  }, [tabId])
+  }, [tabId, listenForRequests])
 
   return {
     isEditing,

@@ -158,11 +158,11 @@ export function SidebarHeaderActions({
       {inboxShowing ? null : (
         <>
           {/* The activity view lists agents, not projects. */}
-          {sessions || agentsViewActive ? null : (
+          {agentsViewActive ? null : (
             <div
               className={cn(
                 'flex shrink-0 items-center',
-                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+                !sessions && SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
                 addProjectOpen && 'can-hover:opacity-100'
               )}
             >

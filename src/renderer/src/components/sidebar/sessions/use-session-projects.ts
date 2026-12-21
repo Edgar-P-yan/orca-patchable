@@ -1,3 +1,4 @@
+import type { RepoMarkRepo } from '@/components/repo/RepoMark'
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
@@ -24,7 +25,13 @@ import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspace
 import type { Worktree } from '../../../../../shared/worktree/types'
 
 export type Session = SearchableWorkspaceTab & { id: string }
-export type Project = { id: string; name: string; workspaces: Worktree[]; sessions: Session[] }
+export type Project = {
+  id: string
+  name: string
+  repo?: RepoMarkRepo
+  workspaces: Worktree[]
+  sessions: Session[]
+}
 
 export function sessionKey(workspace: Worktree, tabId: string): string {
   return JSON.stringify([getPaletteWorktreeIdentity(workspace), tabId])
@@ -68,7 +75,13 @@ export function useSessionProjects(): Project[] {
         ? `group:${group.id}`
         : `project:${repo ? getRepoHostIdentity(repo) : workspace.repoId}`
       const name = group?.name ?? repo?.displayName ?? resolveWorktreeDisplayName(workspace)
-      const project: Project = projects.get(id) ?? { id, name, workspaces: [], sessions: [] }
+      const project: Project = projects.get(id) ?? {
+        id,
+        name,
+        repo: group ? undefined : repo,
+        workspaces: [],
+        sessions: []
+      }
       project.workspaces.push(workspace)
       projects.set(id, project)
       byWorkspace.set(workspace, project)

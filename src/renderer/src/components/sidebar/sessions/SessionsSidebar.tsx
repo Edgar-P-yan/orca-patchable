@@ -9,6 +9,8 @@ import {
   ChevronRight,
   Ellipsis,
   Folder,
+  FolderTree,
+  Pin,
   Layers,
   MessageSquare,
   Pencil,
@@ -28,7 +30,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '@/store'
+import { RepoMark } from '@/components/repo/RepoMark'
+import {
+  ContextMenuItem,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger
+} from '@/components/ui/context-menu'
+import { SessionContextMenu } from './SessionContextMenu'
 import { cn } from '@/lib/class-names'
 import { activateWorkspaceTabPaletteResult } from '@/lib/workspace/search/tabs/workspace-tab-palette-activation'
 import { getUnifiedTabPaletteExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
@@ -76,7 +85,18 @@ function Options({ label, children }: { label: string; children: React.ReactNode
   )
 }
 
-function Reorder({ items, index, list }: { items: { id: string }[]; index: number; list: string }) {
+function Reorder({
+  items,
+  index,
+  list,
+  context
+}: {
+  items: { id: string }[]
+  index: number
+  list: string
+  context?: boolean
+}) {
+  const Item = context ? ContextMenuItem : DropdownMenuItem
   const t = useTranslate()
   const update = useSessionLayout((s) => s.update)
   if (items.length < 2) {
@@ -94,14 +114,14 @@ function Reorder({ items, index, list }: { items: { id: string }[]; index: numbe
     )
   return (
     <>
-      <DropdownMenuItem disabled={index === 0} onSelect={() => shift(-1)}>
+      <Item disabled={index === 0} onSelect={() => shift(-1)}>
         <ArrowUp />
         {t('sessions.up', 'Move up')}
-      </DropdownMenuItem>
-      <DropdownMenuItem disabled={index === items.length - 1} onSelect={() => shift(1)}>
+      </Item>
+      <Item disabled={index === items.length - 1} onSelect={() => shift(1)}>
         <ArrowDown />
         {t('sessions.down', 'Move down')}
-      </DropdownMenuItem>
+      </Item>
     </>
   )
 }
@@ -126,59 +146,88 @@ function SessionRow({
     .filter(Boolean)
     .join(' / ')
   const Icon = tab.contentType === 'terminal' ? Terminal : MessageSquare
-  return (
-    <div
-      data-current={isCurrentTab || undefined}
-      className={cn(
-        'group/row flex items-center rounded-md pr-1 text-[13px] hover:bg-worktree-sidebar-accent',
-        isCurrentTab && 'bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground'
+  const destinations = (Item: typeof DropdownMenuItem | typeof ContextMenuItem) => (
+    <>
+      {!group.project && (
+        <Item onSelect={() => update((l) => assignSession(l, session.id))}>
+          <Folder />
+          {t('sessions.back', 'Back to project')}
+        </Item>
       )}
+      {layout.sections
+        .filter((s) => s.id !== group.id)
+        .map((section) => (
+          <Item
+            key={section.id}
+            onSelect={() => update((l) => assignSession(l, session.id, section.id))}
+          >
+            <Layers />
+            <span className="truncate">{section.name}</span>
+          </Item>
+        ))}
+      <Item onSelect={() => edit({ name: '', session: session.id })}>
+        <Plus />
+        {t('sessions.newMenu', 'New section…')}
+      </Item>
+    </>
+  )
+  const order = { items: group.sessions, index, list: group.id }
+  return (
+    <SessionContextMenu
+      session={session}
+      onActivate={() => activate(session)}
+      actions={
+        <>
+          <Reorder {...order} context />
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
+              <Layers className="size-3.5" />
+              {t('sessions.move', 'Move to')}
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent className="max-h-[65vh] max-w-64">
+              {destinations(ContextMenuItem)}
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        </>
+      }
     >
-      <button
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-6 text-left focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-ring"
-        aria-current={isCurrentTab || undefined}
-        title={`${title}\n${context}\n${worktree.path}`}
-        onClick={() => activate(session)}
+      <div
+        data-current={isCurrentTab || undefined}
+        className={cn(
+          'group/row flex items-center rounded-md pr-1 text-[13px] hover:bg-worktree-sidebar-accent',
+          isCurrentTab && 'bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground'
+        )}
       >
-        {occupantAgent ? (
-          <AgentIcon agent={occupantAgent} className="shrink-0" />
-        ) : (
-          <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-        )}
-        <span className="min-w-0">
-          <span className="block truncate">{title}</span>
-          {!group.project || group.project.workspaces.length > 1 ? (
-            <span className="block truncate text-xs text-muted-foreground">{context}</span>
-          ) : null}
-        </span>
-      </button>
-      <Options label={t('sessions.options', 'Options for {{name}}', { name: title })}>
-        <Reorder items={group.sessions} index={index} list={group.id} />
-        {group.sessions.length > 1 && <DropdownMenuSeparator />}
-        <DropdownMenuLabel>{t('sessions.move', 'Move to')}</DropdownMenuLabel>
-        {!group.project && (
-          <DropdownMenuItem onSelect={() => update((l) => assignSession(l, session.id))}>
-            <Folder />
-            {t('sessions.back', 'Back to project')}
-          </DropdownMenuItem>
-        )}
-        {layout.sections
-          .filter((s) => s.id !== group.id)
-          .map((section) => (
-            <DropdownMenuItem
-              key={section.id}
-              onSelect={() => update((l) => assignSession(l, session.id, section.id))}
-            >
-              <Layers />
-              <span className="truncate">{section.name}</span>
-            </DropdownMenuItem>
-          ))}
-        <DropdownMenuItem onSelect={() => edit({ name: '', session: session.id })}>
-          <Plus />
-          {t('sessions.newMenu', 'New section…')}
-        </DropdownMenuItem>
-      </Options>
-    </div>
+        <button
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-6 text-left focus-visible:ring-inset focus-visible:ring-1 focus-visible:ring-ring"
+          aria-current={isCurrentTab || undefined}
+          title={`${title}\n${context}\n${worktree.path}`}
+          onClick={() => activate(session)}
+        >
+          {occupantAgent ? (
+            <AgentIcon agent={occupantAgent} className="shrink-0" />
+          ) : (
+            <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{title}</span>
+            {!group.project || group.project.workspaces.length > 1 ? (
+              <span className="block truncate text-xs text-muted-foreground">{context}</span>
+            ) : null}
+          </span>
+          {tab.isPinned && <Pin className="size-3 shrink-0 text-muted-foreground" />}
+          {tab.color && (
+            <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tab.color }} />
+          )}
+        </button>
+        <Options label={t('sessions.options', 'Options for {{name}}', { name: title })}>
+          <Reorder {...order} />
+          {group.sessions.length > 1 && <DropdownMenuSeparator />}
+          <DropdownMenuLabel>{t('sessions.move', 'Move to')}</DropdownMenuLabel>
+          {destinations(DropdownMenuItem)}
+        </Options>
+      </div>
+    </SessionContextMenu>
   )
 }
 
@@ -270,7 +319,7 @@ export default function SessionsSidebar() {
         {groups.map((group, i) => {
           const folded = layout.folded.includes(group.id)
           const Chevron = folded ? ChevronRight : ChevronDown
-          const Icon = group.project ? Folder : Layers
+          const Icon = group.project ? FolderTree : Layers
           return (
             <section key={group.id} aria-label={group.name} className="mb-2">
               <div className="group/row flex items-center rounded-md pr-1 hover:bg-worktree-sidebar-accent">
@@ -287,7 +336,11 @@ export default function SessionsSidebar() {
                   }
                 >
                   <Chevron className="size-3 shrink-0 text-muted-foreground" />
-                  <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                  {group.project?.repo ? (
+                    <RepoMark repo={group.project.repo} size="md" />
+                  ) : (
+                    <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                  )}
                   <span className="truncate">{group.name}</span>
                   <span className="text-2xs text-muted-foreground">{group.sessions.length}</span>
                 </button>
@@ -343,11 +396,6 @@ export default function SessionsSidebar() {
             </section>
           )
         })}
-        {!projects.length && (
-          <Button variant="ghost" onClick={() => useAppStore.getState().openModal('add-repo')}>
-            {t('sessions.add', 'Add project')}
-          </Button>
-        )}
       </div>
     </div>
   )
