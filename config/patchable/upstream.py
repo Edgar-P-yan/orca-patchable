@@ -62,7 +62,7 @@ def update(target, stamp, distribution=False):
         if git('remote', 'get-url', 'upstream') != 'https://github.com/stablyai/orca.git':
             raise SystemExit('Verify the official upstream URL in the Patchable guide.')
         tag = 'refs/tags/' + target
-        subprocess.run(['git', 'fetch', '--depth=1', '--no-tags', 'upstream', tag + ':' + tag], check=True)
+        subprocess.run(['git', 'fetch', '--filter=blob:none', '--no-tags', 'upstream', tag + ':' + tag], check=True)
         new = git('rev-parse', tag + '^{commit}')
     if old == new:
         print('Already up to date.')

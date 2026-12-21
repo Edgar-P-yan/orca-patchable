@@ -254,7 +254,7 @@ def main():
                 command.symlink_to(Path(__file__).resolve())
             require(command.resolve() == Path(__file__).resolve(), f'Command name already taken: {command}')
             if 'upstream' not in git('remote').splitlines():
-                git('remote', 'add', 'upstream', 'https://github.com/stablyai/orca.git')
+                git('remote', 'add', '--no-tags', '-t', 'main', 'upstream', 'https://github.com/stablyai/orca.git')
             run('pnpm', 'install', '--frozen-lockfile', '--prefer-offline', '--config.package-import-method=clone-or-copy')
             deploy('dev')
             deploy('stable')

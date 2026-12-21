@@ -9,10 +9,12 @@ Orca Patchable is an independent macOS distribution based on [Orca v1.4.304](htt
 You need Xcode Command Line Tools with Swift, Git 2.38+, Python 3.9+, Node.js 24 with npm, a configured Git identity and about 15 GB free. Tested on Apple silicon. Use a Git clone so you can save and update your patches.
 
 ```sh
-git clone https://github.com/Edgar-P-yan/orca-patchable.git
+git clone --filter=blob:none --single-branch --no-tags https://github.com/Edgar-P-yan/orca-patchable.git
 cd orca-patchable
 ./install.command
 ```
+
+This downloads the full commit history of the default branch and fetches older file contents on demand. [Existing clones need a one-time migration](../config/patchable/README.md#moving-from-the-original-snapshot).
 
 Keep the cloned folder. The installer creates a personal `my-orca` branch, sets up the build tools and installs two locally signed apps in `~/Applications`. Your existing Orca installation stays where it is.
 

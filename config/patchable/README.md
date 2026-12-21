@@ -9,10 +9,12 @@ The shared branch adds build commands and agent instructions. All application co
 Allow at least 15 GB free for dependencies and several builds. Install Git 2.38 or newer, Xcode Command Line Tools with Swift, Python 3.9+ and Node.js 24 with npm. Configure a Git name and email for personal commits. Run these commands in Terminal as your regular user.
 
 ```sh
-git clone https://github.com/Edgar-P-yan/orca-patchable.git
+git clone --filter=blob:none --single-branch --no-tags https://github.com/Edgar-P-yan/orca-patchable.git
 cd orca-patchable
 ./install.command
 ```
+
+This partial clone follows only the default branch. It includes the full upstream commit history through the Orca release used by Patchable. Git downloads older file contents as needed, so the first blame, diff or checkout of an older version can require network access. The disposable build directories still use single-commit checkouts.
 
 The installer selects the pinned pnpm version and, if needed, installs it under `~/.local/share/orca-tools`. It creates a personal branch called `my-orca` when run from `main`. It installs dependencies in the clone, registers the official upstream remote, links `~/.local/bin/orca-patchable`, and builds and tests both applications. Leave the clone in its original location. One clone controls this installation per macOS account. The first run downloads pinned dependencies and compiles native helpers. The two builds can take several minutes.
 
@@ -43,6 +45,30 @@ After installation, quit and reopen **Orca Patchable** when convenient. You can 
 | `orca-patchable audit CHECKPOINT` | Compare the patch series before and after the update using its printed recovery tag.                                                                                       |
 
 For a manual patch, work on your personal branch. Review and stage the intended files with `git add`. Untracked files are excluded until staged. Review `git diff --cached`, run the project checks in [AGENTS.md](../../AGENTS.md) and build Dev. After verifying the change, commit the same tree with `git commit`, then install. A failed build never selects its candidate. Check the first error in the build output and rerun the command after fixing it.
+
+## Moving from the original snapshot
+
+New installs can skip this section. The first standalone release, `patchable-0.1.0`, used a snapshot of Orca. Its original tag is unchanged. If you cloned that release, migrate your personal branch once before your next sync. These commands assume your personal branch is named `my-orca` and your commits descend from the original distribution tip. Check that the working tree is clean and that the log shows only your personal commits.
+
+```sh
+git switch my-orca
+git status --short
+git log --oneline 0ebc2a4259b68d37e466010c98dfc182116f4b05..HEAD
+```
+
+If you see unrelated changes, merge commits or an unknown revision, stop and review the branch with your agent. Otherwise save a local recovery branch and replay your changes.
+
+```sh
+git branch before-history-migration
+git remote set-branches origin main
+git config remote.origin.tagOpt --no-tags
+git config remote.origin.promisor true
+git config remote.origin.partialclonefilter blob:none
+git fetch --no-tags --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main
+git rebase --onto origin/main 0ebc2a4259b68d37e466010c98dfc182116f4b05 my-orca
+```
+
+Run `git rebase --abort` to cancel an in-progress migration. After it succeeds, compare your changes with `before-history-migration` and verify them in Dev. No reinstall is needed to read the restored history.
 
 ## Updates and recovery
 
