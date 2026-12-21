@@ -47,8 +47,9 @@ def git(*args):
 def toolchain():
     version = json.loads((SOURCE / 'package.json').read_text())['packageManager'].split('+')[0].split('@')[1]
     cached = HOME / '.cache/node/corepack/v1/pnpm' / version
-    if (cached / 'pnpm').is_file():
-        os.environ['PATH'] = str(cached) + os.pathsep + os.environ['PATH']
+    for candidate in (HOME / '.local/share/orca-tools/node_modules/.bin', cached):
+        if (candidate / 'pnpm').is_file():
+            os.environ['PATH'] = str(candidate) + os.pathsep + os.environ['PATH']
     require(shutil.which('node') and shutil.which('pnpm'), 'Install Node and pnpm ' + version)
     require(run('pnpm', '-v', capture=True) == version, 'Use pnpm ' + version)
 
@@ -90,9 +91,10 @@ def make_bundle(path, channel):
     bundle = 'local.orca.patchable.' + channel
     profile = HOME / 'Library/Application Support' / ('orca-patchable' + ('-dev' if channel == 'dev' else ''))
     node_bin = Path(shutil.which('node')).parent
+    pnpm_bin = Path(shutil.which('pnpm')).parent
     constants = dict(CHANNEL_PATH=STATE / channel, PROFILE_PATH=profile, SOURCE_PATH=SOURCE,
                      APP_TITLE=title, BUNDLE_ID=bundle,
-                     BIN_PATH=f'{HOME}/.local/bin:{node_bin}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin')
+                     BIN_PATH=f'{HOME}/.local/bin:{node_bin}:{pnpm_bin}:{HOME}/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin')
     app = path / (title + '.app')
     run('/bin/cp', '-cR', path / 'node_modules/electron/dist/Electron.app', app)
     info = app / 'Contents/Info.plist'
@@ -196,14 +198,15 @@ def build(channel, tree, commit):
     pnpm('build:native')
     app, plist = make_bundle(path, channel)
     smoke(path, channel, candidate=True)
-    ensure_launcher(channel, app, plist)
     metadata = dict(channel=channel, tree=tree, commit=snapshot, source=str(SOURCE))
     (path / 'patchable.json').write_text(json.dumps(metadata, indent=2) + '\n')
-    return path
+    return path, app, plist
 
 
 def deploy(channel):
     require(not git('diff', '--name-only'), 'Review and stage changes first. Dev uses only the Git index.')
+    if git('ls-files', '--others', '--exclude-standard'):
+        print('Untracked files are excluded from Dev. Stage any new files you want to test.')
     tree = git('write-tree')
     commit = git('rev-parse', 'HEAD')
     stable = current('stable')
@@ -213,13 +216,14 @@ def deploy(channel):
         require(tree == git('rev-parse', 'HEAD^{tree}'), 'Index must match HEAD.')
         dev = current('dev')
         require(dev and manifest(dev)['tree'] == tree, 'Run dev and review this exact tree first.')
-    path = build(channel, tree, commit if channel == 'stable' else None)
+    path, app, plist = build(channel, tree, commit if channel == 'stable' else None)
     if channel == 'stable':
         require(commit == git('rev-parse', 'HEAD') and not git('status', '--porcelain'),
                 'Checkout changed during installation. Stable was left alone.')
         run('git', 'tag', 'patchable/releases/' + now() + '-' + path.name, commit)
-        if stable:
-            select('previous', stable)
+    ensure_launcher(channel, app, plist)
+    if channel == 'stable' and stable:
+        select('previous', stable)
     select(channel, path)
     print('Ready on next launch:', launcher(channel))
 
@@ -236,9 +240,10 @@ def main():
     with (STATE / 'lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         origin = STATE / 'source'
-        if not origin.exists():
+        if not origin.exists() and args.command in ('dev', 'setup'):
             origin.write_text(str(SOURCE))
-        require(origin.read_text() == str(SOURCE), 'This installation belongs to ' + origin.read_text())
+        if origin.exists():
+            require(origin.read_text() == str(SOURCE), 'This installation belongs to ' + origin.read_text())
         if args.command == 'setup':
             require(not git('status', '--porcelain'), 'Run setup from a clean clone.')
             require(not current('stable'), 'Already installed. Use dev then install.')
