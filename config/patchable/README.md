@@ -9,12 +9,12 @@ The shared branch adds build commands and agent instructions. All application co
 Allow at least 15 GB free for dependencies and several builds. Install Git 2.38 or newer, Xcode Command Line Tools with Swift, Python 3.9+ and Node.js 24 with npm. Configure a Git name and email for personal commits. Run these commands in Terminal as your regular user.
 
 ```sh
-git clone --filter=blob:none --single-branch --no-tags https://github.com/Edgar-P-yan/orca-patchable.git
+git clone --depth 1 https://github.com/Edgar-P-yan/orca-patchable.git
 cd orca-patchable
 ./install.command
 ```
 
-This partial clone follows only the default branch. It includes the full upstream commit history through the Orca release used by Patchable. Git downloads older file contents as needed, so the first blame, diff or checkout of an older version can require network access. The disposable build directories still use single-commit checkouts.
+This shallow clone starts with the latest commit on `main`. You can build, commit patches and sync updates right away. For older history, run `git fetch --unshallow origin` in the clone. Existing full and partial clones work as they are.
 
 The installer selects the pinned pnpm version and, if needed, installs it under `~/.local/share/orca-tools`. It creates a personal branch called `my-orca` when run from `main`. It installs dependencies in the clone, registers the official upstream remote, links `~/.local/bin/orca-patchable`, and builds and tests both applications. Leave the clone in its original location. One clone controls this installation per macOS account. The first run downloads pinned dependencies and compiles native helpers. The two builds can take several minutes.
 
@@ -74,7 +74,7 @@ Run `git rebase --abort` to cancel an in-progress migration. After it succeeds, 
 
 **Recommended for users** — Stay on a personal branch based on origin/main. Run `orca-patchable sync` from a clean working tree. This updates your clone only. Check the diff, rerun the project checks and `orca-patchable dev`, then install after review. Regular users need no push access. Keep personal work as small local commits. Use a separate personal remote if you want to back up your branch or move those patches to another Mac.
 
-**Direct upstream updates** — If the distribution has not picked up a desired fix, use a separate branch and `orca-patchable update vX.Y.Z` with an actual release tag. The official remote must be `https://github.com/stablyai/orca.git`. This route rebases the distribution tooling and your own patches onto the official release. Use it consistently on that branch. Mixing the two histories can duplicate patches. Distribution maintainers should publish a new branch for an incompatible history change and coordinate migration with users.
+**Direct upstream updates** — If the distribution has not picked up a desired fix, use a separate branch and `orca-patchable update vX.Y.Z` with an actual release tag. The official remote must be `https://github.com/stablyai/orca.git`. This route rebases the distribution tooling and your own patches onto the official release. In a shallow clone, the command fetches older commits from `origin` as needed to find the original release. If it cannot find that release, it stops before rebasing. Use this route consistently on that branch. Mixing the two histories can duplicate patches. Distribution maintainers should publish a new branch for an incompatible history change and coordinate migration with users.
 
 Each update saves the original tip under `patchable/before/...`. Record the printed tag. Git replays commits, stops on conflicts and shows a range-diff on success. If a patch changed or disappeared, compare the affected files and try the behavior in Dev. An upstream fix may already cover it. A clean textual rebase cannot guarantee the original behavior survived.
 

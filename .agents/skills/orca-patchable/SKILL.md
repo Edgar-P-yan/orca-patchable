@@ -23,4 +23,6 @@ Read the clone's AGENTS.md. [The command guide](../../../config/patchable/README
 
 ## Bring patches forward
 
+The recommended `git clone --depth 1` starts with one commit. Keep the clone shallow for routine work. Use `orca-patchable status` to see personal commits even when the original Orca release is outside the visible history. Direct updates fetch the older commits needed to locate that release before replaying the tooling and personal patches.
+
 Use `orca-patchable sync` for the distribution on origin/main or `orca-patchable update vX.Y.Z` for a specific official release. Choose a single route per branch. Read the update section in the command guide first. Review the saved checkpoint, range-diff, upstream changes and the behavior of each personal commit. Resolve conflicts in the clone. Reapply missing behavior from the checkpoint only where still needed. Test Dev before promotion. Do not push rewritten personal history to the shared branch.

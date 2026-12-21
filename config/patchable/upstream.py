@@ -8,12 +8,34 @@ def git(*args):
     return subprocess.check_output(['git', *args], text=True).strip()
 
 
-def base(ref='HEAD'):
+def release_base():
     # A fork need not have imported upstream's tags.
-    release = git('log', '-1', '--first-parent', '--format=%H', '--grep=^release: v[0-9]', ref)
+    release = git('log', '-1', '--first-parent', '--format=%H', '--grep=^release: v[0-9]', 'HEAD')
+    if not release:
+        tag = git('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', '--always', 'HEAD')
+        if tag.startswith('v'):
+            release = git('rev-parse', 'refs/tags/' + tag + '^{commit}')
+    # A local version tag on a shallow checkout can point at Patchable itself.
+    if release and not git('ls-tree', release, '--', 'config/patchable/patchable'):
+        return release
+
+
+def base(for_update=False):
+    release = release_base()
     if release:
         return release
-    return git('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', ref)
+    shared = git('merge-base', 'HEAD', 'refs/remotes/origin/main')
+    if not for_update:
+        return shared
+    # Replaying only personal commits onto stock Orca would drop Patchable itself.
+    for count in (8, 32, 128):
+        if git('rev-parse', '--is-shallow-repository') != 'true':
+            break
+        subprocess.run(['git', 'fetch', '--no-tags', f'--deepen={count}', 'origin', shared], check=True)
+        release = release_base()
+        if release:
+            return release
+    raise SystemExit('Cannot find the original Orca release. Check the history of origin/main before updating.')
 
 
 def version(name):
@@ -55,14 +77,16 @@ def update(target, stamp, distribution=False):
                         '+refs/heads/main:' + tracking], check=True)
         new = git('rev-parse', tracking)
     else:
-        old = git('rev-parse', base() + '^{commit}')
-        original = json.loads(git('show', old + ':package.json'))['version']
-        if version(target) <= version('v' + original):
-            raise SystemExit('Choose a newer release than ' + original)
+        requested = version(target)
         if git('remote', 'get-url', 'upstream') != 'https://github.com/stablyai/orca.git':
             raise SystemExit('Verify the official upstream URL in the Patchable guide.')
+        old = base(for_update=True)
+        original = json.loads(git('show', old + ':package.json'))['version']
+        if requested <= version('v' + original):
+            raise SystemExit('Choose a newer release than ' + original)
         tag = 'refs/tags/' + target
-        subprocess.run(['git', 'fetch', '--filter=blob:none', '--no-tags', 'upstream', tag + ':' + tag], check=True)
+        mode = '--depth=1' if git('rev-parse', '--is-shallow-repository') == 'true' else '--filter=blob:none'
+        subprocess.run(['git', 'fetch', mode, '--no-tags', 'upstream', tag + ':' + tag], check=True)
         new = git('rev-parse', tag + '^{commit}')
     if old == new:
         print('Already up to date.')
