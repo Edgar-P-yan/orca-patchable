@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""Build a staged Orca tree, then promote the matching commit on macOS."""
+import argparse
+import ctypes
+import datetime
+import fcntl
+import json
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+import upstream
+
+SOURCE = Path(__file__).resolve().parents[2]
+HOME = Path.home()
+STATE = HOME / '.local/share/orca-patchable'
+BUILDS = STATE / 'builds'
+APPS = HOME / 'Applications'
+TITLES = {'stable': 'Orca Patchable', 'dev': 'Orca Patchable Dev'}
+TOOLS = Path('config/patchable')
+os.chdir(SOURCE)
+os.environ.update(ORCA_BACKGROUND_LAUNCH='1', ORCA_PNPM_GLOBAL_VIRTUAL_STORE='0')
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def run(*args, cwd=SOURCE, capture=False, env=None, **options):
+    if args[0] == 'pnpm':
+        args = ('/bin/sh', '-c', 'exec pnpm "$@"', *args)
+    result = subprocess.run(args, cwd=cwd, check=True, text=True, env=env,
+                            stdout=subprocess.PIPE if capture else None, **options)
+    return result.stdout.strip() if capture else None
+
+
+def git(*args):
+    return run('git', *args, capture=True)
+
+
+def toolchain():
+    version = json.loads((SOURCE / 'package.json').read_text())['packageManager'].split('+')[0].split('@')[1]
+    cached = HOME / '.cache/node/corepack/v1/pnpm' / version
+    for candidate in (HOME / '.local/share/orca-tools/node_modules/.bin', cached):
+        if (candidate / 'pnpm').is_file():
+            os.environ['PATH'] = str(candidate) + os.pathsep + os.environ['PATH']
+    require(shutil.which('node') and shutil.which('pnpm'), 'Install Node and pnpm ' + version)
+    require(run('pnpm', '-v', capture=True) == version, 'Use pnpm ' + version)
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+
+
+def current(channel):
+    link = STATE / channel
+    if not link.is_symlink():
+        return None
+    target = link.resolve(strict=True)
+    require(target.parent == BUILDS, 'Unexpected target ' + str(target))
+    return target
+
+
+def manifest(path):
+    return json.loads((path / 'patchable.json').read_text())
+
+
+def select(channel, path):
+    temporary = STATE / (channel + '.next')
+    temporary.unlink(missing_ok=True)
+    temporary.symlink_to(path)
+    temporary.replace(STATE / channel)
+
+
+def executable(app):
+    return app / 'Contents/MacOS/Patchable'
+
+
+def launcher(channel):
+    return APPS / (TITLES[channel] + '.app')
+
+
+def make_bundle(path, channel):
+    title = TITLES[channel]
+    bundle = 'local.orca.patchable.' + channel
+    profile = HOME / 'Library/Application Support' / ('orca-patchable' + ('-dev' if channel == 'dev' else ''))
+    node_bin = Path(shutil.which('node')).parent
+    pnpm_bin = Path(shutil.which('pnpm')).parent
+    constants = dict(CHANNEL_PATH=STATE / channel, PROFILE_PATH=profile, SOURCE_PATH=SOURCE,
+                     APP_TITLE=title, BUNDLE_ID=bundle,
+                     BIN_PATH=f'{HOME}/.local/bin:{node_bin}:{pnpm_bin}:{HOME}/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin')
+    app = path / (title + '.app')
+    run('/bin/cp', '-cR', path / 'node_modules/electron/dist/Electron.app', app)
+    info = app / 'Contents/Info.plist'
+    plist = plistlib.loads(info.read_bytes())
+    plist.update(CFBundleIdentifier=bundle, CFBundleName=title, CFBundleDisplayName=title,
+                 CFBundleExecutable='Patchable', CFBundleIconFile='electron.icns')
+    info.write_bytes(plistlib.dumps(plist))
+    icon = path / 'resources/build/icon.icns'
+    shutil.copyfile(icon, app / 'Contents/Resources/electron.icns')
+    for helper in ('keyboard-layout', 'notification-status', 'process-footprint', 'socket-owner'):
+        binary = 'orca-' + helper
+        shutil.copy2(path / 'native' / (helper + '-macos') / '.build/release' / binary,
+                     app / 'Contents/MacOS' / binary)
+    run('clang', '-O2', '-Wall', '-Werror', path / TOOLS / 'launcher.c', '-o', executable(app),
+        *[f'-D{k}={json.dumps(str(v))}' for k, v in constants.items()])
+    run('codesign', '--force', '--deep', '--sign', '-', app)
+    run('codesign', '--verify', '--deep', app)
+    return app, plist
+
+
+def ensure_launcher(channel, app, plist):
+    destination = launcher(channel)
+    APPS.mkdir(exist_ok=True)
+    if destination.exists():
+        info = plistlib.loads((destination / 'Contents/Info.plist').read_bytes())
+        require(not destination.is_symlink() and executable(destination).is_file() and
+                info.get('CFBundleIdentifier') == plist['CFBundleIdentifier'] + '.launcher',
+                f'Refusing to replace unrelated application {destination}')
+    with tempfile.TemporaryDirectory(dir=APPS) as tmp:
+        outer = Path(tmp) / destination.name
+        executable(outer).parent.mkdir(parents=True)
+        (outer / 'Contents/Resources').mkdir()
+        shutil.copy2(executable(app), executable(outer))
+        shutil.copy2(app / 'Contents/Resources/electron.icns', outer / 'Contents/Resources/electron.icns')
+        keys = ['CFBundleExecutable', 'CFBundleName', 'CFBundleDisplayName', 'CFBundleIconFile',
+                'CFBundlePackageType', 'CFBundleVersion', 'CFBundleShortVersionString']
+        metadata = {k: plist[k] for k in keys}
+        metadata['CFBundleIdentifier'] = plist['CFBundleIdentifier'] + '.launcher'
+        (outer / 'Contents/Info.plist').write_bytes(plistlib.dumps(metadata))
+        run('codesign', '--force', '--sign', '-', outer)
+        if destination.exists():
+            # macOS RENAME_SWAP exchanges whole bundles. A running Electron lives in its private build.
+            swap = ctypes.CDLL(None, use_errno=True).renamex_np
+            if swap(os.fsencode(outer), os.fsencode(destination), 2) != 0:
+                raise OSError(ctypes.get_errno(), 'Launcher exchange failed')
+        else:
+            outer.rename(destination)
+
+
+def smoke(path, channel, candidate=False):
+    app = path / (TITLES[channel] + '.app') if candidate else launcher(channel)
+    run('node', '--require', 'tsx/cjs', TOOLS / 'smoke.cts', executable(app), TITLES[channel],
+        'candidate' if candidate else 'installed', cwd=path, timeout=100)
+
+
+def export_tree(tree, commit, path):
+    # Orca embeds HEAD. A disposable commit gives staged files an exact build ID without moving a branch.
+    if not commit and tree == git('rev-parse', 'HEAD^{tree}'):
+        commit = git('rev-parse', 'HEAD')
+    snapshot = commit or git('commit-tree', tree, '-p', 'HEAD', '-m', 'Patchable dev preview')
+    run('git', 'init', '-q', path)
+    run('git', 'fetch', '-q', '--no-tags', '--depth=1', SOURCE, snapshot, cwd=path)
+    run('git', 'checkout', '-q', '--detach', snapshot, cwd=path)
+    return snapshot
+
+
+def build(channel, tree, commit):
+    toolchain()
+    path = Path(tempfile.mkdtemp(prefix=channel + '-', dir=BUILDS))
+    print('Building', tree, 'in', path, flush=True)
+    snapshot = export_tree(tree, commit, path)
+    env = dict(os.environ, HUSKY='0', GIT_CEILING_DIRECTORIES=str(BUILDS))
+    for key in list(env):
+        if key.startswith(('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX', 'ORCA_DEV_', 'ORCA_E2E_')):
+            del env[key]
+
+    def pnpm(*args):
+        run('pnpm', *args, cwd=path, env=env)
+
+    pnpm('install', '--frozen-lockfile', '--prefer-offline', '--config.package-import-method=clone-or-copy')
+    require((path / 'node_modules/electron').resolve().is_relative_to(path), 'Shared dependencies detected')
+    pnpm('ensure:electron-runtime')
+    # Skip upstream's system-wide orca-dev symlink installer.
+    run('node', 'config/scripts/cli-build/build-cli.mjs', cwd=path, env=env)
+    run('node', 'config/scripts/cli-build/verify-cli-bin.mjs', '--fix-executable', '--fix-package-json',
+        cwd=path, env=env)
+    pnpm('build:electron-vite')
+    pnpm('build:web-from-renderer')
+    prior = current('dev')
+    inputs = ['native', 'config/scripts/native-build', 'resources/build', 'package.json']
+    if channel == 'dev' and prior and all(
+            git('rev-parse', tree + ':' + name) == run('git', 'rev-parse', 'HEAD:' + name,
+                                                     cwd=prior, capture=True) for name in inputs):
+        for release in (prior / 'native').glob('*-macos/.build/release'):
+            output = path / release.relative_to(prior)
+            output.parent.mkdir(exist_ok=True, parents=True)
+            run('/bin/cp', '-cR', release, output)
+        env['ORCA_REUSE_MACOS_NATIVE_HELPERS'] = '1'
+    else:
+        env.pop('ORCA_REUSE_MACOS_NATIVE_HELPERS', None)
+    pnpm('build:native')
+    app, plist = make_bundle(path, channel)
+    smoke(path, channel, candidate=True)
+    metadata = dict(channel=channel, tree=tree, commit=snapshot, source=str(SOURCE))
+    (path / 'patchable.json').write_text(json.dumps(metadata, indent=2) + '\n')
+    return path, app, plist
+
+
+def deploy(channel):
+    require(not git('diff', '--name-only'), 'Review and stage changes first. Dev uses only the Git index.')
+    if git('ls-files', '--others', '--exclude-standard'):
+        print('Untracked files are excluded from Dev. Stage any new files you want to test.')
+    tree = git('write-tree')
+    commit = git('rev-parse', 'HEAD')
+    stable = current('stable')
+    if channel == 'stable':
+        require(git('branch', '--show-current'), 'Finish the rebase or switch to a branch first.')
+        require(not git('status', '--porcelain'), 'Commit the reviewed changes first. Working tree must be clean.')
+        require(tree == git('rev-parse', 'HEAD^{tree}'), 'Index must match HEAD.')
+        dev = current('dev')
+        require(dev and manifest(dev)['tree'] == tree, 'Run dev and review this exact tree first.')
+    path, app, plist = build(channel, tree, commit if channel == 'stable' else None)
+    if channel == 'stable':
+        require(commit == git('rev-parse', 'HEAD') and not git('status', '--porcelain'),
+                'Checkout changed during installation. Stable was left alone.')
+        run('git', 'tag', 'patchable/releases/' + now() + '-' + path.name, commit)
+    ensure_launcher(channel, app, plist)
+    if channel == 'stable' and stable:
+        select('previous', stable)
+    select(channel, path)
+    print('Ready on next launch:', launcher(channel))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', choices=['setup', 'sync', 'dev', 'install', 'status', 'rollback', 'test', 'update', 'audit'])
+    parser.add_argument('argument', nargs='?', help='test channel, upstream tag or audit checkpoint')
+    args = parser.parse_args()
+    require(sys.platform == 'darwin', 'Patchable currently supports macOS.')
+    if args.argument and args.command not in ('test', 'audit', 'update'):
+        parser.error('Unexpected argument')
+    BUILDS.mkdir(parents=True, exist_ok=True)
+    with (STATE / 'lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        origin = STATE / 'source'
+        if not origin.exists() and args.command in ('dev', 'setup'):
+            origin.write_text(str(SOURCE))
+        if origin.exists():
+            require(origin.read_text() == str(SOURCE), 'This installation belongs to ' + origin.read_text())
+        if args.command == 'setup':
+            require(not git('status', '--porcelain'), 'Run setup from a clean clone.')
+            require(not current('stable'), 'Already installed. Use dev then install.')
+            toolchain()
+            command = HOME / '.local/bin/orca-patchable'
+            command.parent.mkdir(parents=True, exist_ok=True)
+            if not os.path.lexists(command):
+                command.symlink_to(Path(__file__).resolve())
+            require(command.resolve() == Path(__file__).resolve(), f'Command name already taken: {command}')
+            if 'upstream' not in git('remote').splitlines():
+                git('remote', 'add', 'upstream', 'https://github.com/stablyai/orca.git')
+            run('pnpm', 'install', '--frozen-lockfile', '--prefer-offline', '--config.package-import-method=clone-or-copy')
+            deploy('dev')
+            deploy('stable')
+        elif args.command in ('dev', 'install'):
+            deploy('dev' if args.command == 'dev' else 'stable')
+        elif args.command == 'status':
+            print('Source', SOURCE, git('status', '--short', '--branch'))
+            base = upstream.base()
+            print('Local patches since', base)
+            print(git('log', '--reverse', '--oneline', base + '..HEAD'))
+            for name in ('stable', 'previous', 'dev'):
+                path = current(name)
+                print(name, path, manifest(path) if path else '')
+        elif args.command == 'test':
+            channel = args.argument or 'dev'
+            require(channel in TITLES and current(channel), 'Choose an installed channel.')
+            smoke(current(channel), channel)
+        elif args.command == 'rollback':
+            previous, stable = current('previous'), current('stable')
+            require(previous and stable, 'No previous release.')
+            smoke(previous, 'stable', candidate=True)
+            select('stable', previous)
+            select('previous', stable)
+            print('Selected', previous, 'on next launch.')
+        else:
+            if args.command in ('sync', 'update'):
+                upstream.update(args.argument, now(), args.command == 'sync')
+            else:
+                upstream.review(args.argument)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except BlockingIOError:
+        sys.exit('Another Patchable operation is running.')
+    except (OSError, subprocess.SubprocessError) as error:
+        sys.exit(str(error))
