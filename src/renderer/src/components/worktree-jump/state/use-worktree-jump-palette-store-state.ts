@@ -40,26 +40,7 @@ const NO_UNIFIED_TABS: AppState['unifiedTabsByWorktree'] = {}
 const NO_BROWSER_PAGES: AppState['browserPagesByWorkspace'] = {}
 const NO_OPEN_FILES: AppState['openFiles'] = []
 
-export function useWorktreeJumpPaletteStoreState({
-  visible,
-  lingering,
-  resultsReady
-}: {
-  visible: boolean
-  lingering: boolean
-  /** False for the opening frame: result sources stay empty so the input paints first. */
-  resultsReady: boolean
-}) {
-  useTranslation()
-  // Freeze age labels for one palette session; live status dots own their clock separately.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- visibility intentionally starts a new session clock.
-  const paletteNowMs = useMemo(() => Date.now(), [visible])
-  const closeModal = useAppStore((state) => state.closeModal)
-  const openModal = useAppStore((state) => state.openModal)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
-  const revealSidebarRow = useAppStore((state) => state.revealSidebarRow)
+export function usePaletteWorkspaceRecords(resultsReady: boolean) {
   const storedWorktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
   // Why: a VM create's checkout is not a workspace until the create adopts it.
@@ -96,6 +77,70 @@ export function useWorktreeJumpPaletteStoreState({
         : NO_WORKSPACES,
     [folderWorkspaces, projectGroups, repos, worktreesByRepo, resultsReady]
   )
+  return { worktreesByRepo, hiddenVmCheckouts, repos, projectGroups, recordWorkspaces }
+}
+
+export function usePaletteTabInputs(resultsReady: boolean) {
+  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const activeWorkspaceExecutionHostId = useAppStore(
+    (state) => state.activeWorkspaceExecutionHostId
+  )
+  const activeTabType = useAppStore((state) => state.activeTabType)
+  const activeTabId = useAppStore((state) => state.activeTabId)
+  const activeTabIdByWorktree = useAppStore((state) => state.activeTabIdByWorktree)
+  const activeFileId = useAppStore((state) => state.activeFileId)
+  const activeFileIdByWorktree = useAppStore((state) => state.activeFileIdByWorktree)
+  const activeTabTypeByWorktree = useAppStore((state) => state.activeTabTypeByWorktree)
+  const unifiedTabsByWorktree = useAppStore((state) =>
+    resultsReady ? state.unifiedTabsByWorktree : NO_UNIFIED_TABS
+  )
+  const openFiles = useAppStore((state) => (resultsReady ? state.openFiles : NO_OPEN_FILES))
+  const activeGroupIdByWorktree = useAppStore((state) => state.activeGroupIdByWorktree)
+  const groupsByWorktree = useAppStore((state) => state.groupsByWorktree)
+  const sleepingAgentSessionsByPaneKey = useAppStore(
+    (state) => state.sleepingAgentSessionsByPaneKey
+  )
+  const paneForegroundAgentByPaneKey = useAppStore((state) => state.paneForegroundAgentByPaneKey)
+  return {
+    activeWorktreeId,
+    activeWorkspaceExecutionHostId,
+    activeTabType,
+    activeTabId,
+    activeTabIdByWorktree,
+    activeFileId,
+    activeFileIdByWorktree,
+    activeTabTypeByWorktree,
+    unifiedTabsByWorktree,
+    openFiles,
+    activeGroupIdByWorktree,
+    groupsByWorktree,
+    sleepingAgentSessionsByPaneKey,
+    paneForegroundAgentByPaneKey
+  }
+}
+
+export function useWorktreeJumpPaletteStoreState({
+  visible,
+  lingering,
+  resultsReady
+}: {
+  visible: boolean
+  lingering: boolean
+  /** False for the opening frame: result sources stay empty so the input paints first. */
+  resultsReady: boolean
+}) {
+  useTranslation()
+  // Freeze age labels for one palette session; live status dots own their clock separately.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- visibility intentionally starts a new session clock.
+  const paletteNowMs = useMemo(() => Date.now(), [visible])
+  const closeModal = useAppStore((state) => state.closeModal)
+  const openModal = useAppStore((state) => state.openModal)
+  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
+  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const revealSidebarRow = useAppStore((state) => state.revealSidebarRow)
+  const { worktreesByRepo, hiddenVmCheckouts, repos, projectGroups, recordWorkspaces } =
+    usePaletteWorkspaceRecords(resultsReady)
   // Why gated: a closed palette must not rerender on every activity stamp.
   const worktreeActivityStamps = useAppStore((state) =>
     resultsReady ? state.worktreeActivityStamps : NO_ACTIVITY_STAMPS
@@ -126,23 +171,12 @@ export function useWorktreeJumpPaletteStoreState({
   )
   const migrationUnsupportedByPtyId = useAppStore((state) => state.migrationUnsupportedByPtyId)
   const activeView = useAppStore((state) => state.activeView)
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
-  const activeWorkspaceExecutionHostId = useAppStore(
-    (state) => state.activeWorkspaceExecutionHostId
-  )
-  const activeTabType = useAppStore((state) => state.activeTabType)
-  const activeTabId = useAppStore((state) => state.activeTabId)
-  const activeTabIdByWorktree = useAppStore((state) => state.activeTabIdByWorktree)
-  const activeFileId = useAppStore((state) => state.activeFileId)
-  const activeFileIdByWorktree = useAppStore((state) => state.activeFileIdByWorktree)
-  const activeTabTypeByWorktree = useAppStore((state) => state.activeTabTypeByWorktree)
+  const tabInputs = usePaletteTabInputs(resultsReady)
+  const { unifiedTabsByWorktree } = tabInputs
   const activeBrowserTabId = useAppStore((state) => state.activeBrowserTabId)
   const browserTabsByWorktree = useAppStore((state) => state.browserTabsByWorktree)
   const browserPagesByWorkspace = useAppStore((state) =>
     resultsReady ? state.browserPagesByWorkspace : NO_BROWSER_PAGES
-  )
-  const unifiedTabsByWorktree = useAppStore((state) =>
-    resultsReady ? state.unifiedTabsByWorktree : NO_UNIFIED_TABS
   )
   const structuredChatSleptAtByPaneKey = useAppStore(
     (state) => state.structuredChatSleptAtByPaneKey
@@ -165,13 +199,6 @@ export function useWorktreeJumpPaletteStoreState({
         : baselineRuntimePaneTitlesByTabId,
     [paletteStatusInputsActive, baselineRuntimePaneTitlesByTabId]
   )
-  const openFiles = useAppStore((state) => (resultsReady ? state.openFiles : NO_OPEN_FILES))
-  const activeGroupIdByWorktree = useAppStore((state) => state.activeGroupIdByWorktree)
-  const groupsByWorktree = useAppStore((state) => state.groupsByWorktree)
-  const sleepingAgentSessionsByPaneKey = useAppStore(
-    (state) => state.sleepingAgentSessionsByPaneKey
-  )
-  const paneForegroundAgentByPaneKey = useAppStore((state) => state.paneForegroundAgentByPaneKey)
   const settings = useAppStore((state) => state.settings)
   const worktreeVisibilityDefaultsByHost = useAppStore(
     (state) => state.worktreeVisibilityDefaultsByHost
@@ -207,6 +234,7 @@ export function useWorktreeJumpPaletteStoreState({
   const settingsSections = useSettingsNavigationMetadata(undefined, resultsReady)
 
   return {
+    ...tabInputs,
     visible,
     resultsReady,
     paletteNowMs,
@@ -236,28 +264,14 @@ export function useWorktreeJumpPaletteStoreState({
     hostedReviewCache,
     migrationUnsupportedByPtyId,
     activeView,
-    activeWorktreeId,
-    activeWorkspaceExecutionHostId,
-    activeTabType,
-    activeTabId,
-    activeTabIdByWorktree,
-    activeFileId,
-    activeFileIdByWorktree,
-    activeTabTypeByWorktree,
     activeBrowserTabId,
     browserTabsByWorktree,
     browserPagesByWorkspace,
-    unifiedTabsByWorktree,
     structuredChatSleptAtByPaneKey,
     agentStatusByPaneKey,
     runtimePaneTitlesByTabId,
     unreadTerminalTabs,
     unreadAgentCompletionPanes,
-    openFiles,
-    activeGroupIdByWorktree,
-    groupsByWorktree,
-    sleepingAgentSessionsByPaneKey,
-    paneForegroundAgentByPaneKey,
     settings,
     worktreeVisibilityDefaultsByHost,
     sshTargetLabels,

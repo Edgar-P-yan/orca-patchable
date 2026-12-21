@@ -12,6 +12,7 @@ export function createNewTerminalTab(
     startupCwd?: string
     command?: string
     /** Reports whether the tab was created; a caller that passes it reports failure itself. */
+    onTabCreated?: (tabId: string) => void
     onSettled?: (started: boolean) => void
   }
 ): void {
@@ -40,6 +41,13 @@ export function createNewTerminalTab(
       },
       { userAct: true, ...(onSettled ? { notifyFailure: false } : {}) }
     )
+    if (options?.onTabCreated) {
+      void launch.then((outcome) => {
+        if (outcome.status === 'created' && outcome.mirroredTabId) {
+          options.onTabCreated?.(outcome.mirroredTabId)
+        }
+      })
+    }
     if (onSettled) {
       void launch.then(
         (outcome) => onSettled(outcome.status === 'created'),
@@ -57,5 +65,6 @@ export function createNewTerminalTab(
   state.setActiveTabType('terminal', activeWorktreeId)
   // Save visual order with the new terminal last or fallback ordering puts terminals first.
   persistAgentLaunchTabOrder(activeWorktreeId, tabId)
+  options?.onTabCreated?.(tabId)
   options?.onSettled?.(true)
 }

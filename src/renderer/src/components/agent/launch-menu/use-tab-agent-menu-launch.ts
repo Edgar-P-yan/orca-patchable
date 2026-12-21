@@ -1,3 +1,5 @@
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -24,9 +26,11 @@ import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
-  groupId: string
+  groupId?: string
+  workspaceExecutionHostId?: ExecutionHostId
   /** Reuse the tab bar’s focus handoff after creating a terminal tab. */
   onFocusTerminal: (tabId: string) => void
+  onTabCreated?: (tabId: string) => void
   /** Forward the initial prompt; delivery policy determines submission versus a user-confirmed draft. */
   prompt?: string
   /** Use non-default modes for generated context that must not become shell syntax. */
@@ -49,7 +53,9 @@ export function getCatalogEntry(agent: TuiAgent): { id: TuiAgent; label: string 
 export function useTabAgentMenuLaunch({
   worktreeId,
   groupId,
+  workspaceExecutionHostId,
   onFocusTerminal,
+  onTabCreated,
   prompt,
   promptDelivery,
   launchSource,
@@ -104,6 +110,7 @@ export function useTabAgentMenuLaunch({
           : {}),
         worktreeId,
         groupId,
+        workspaceExecutionHostId,
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
         ...(prompt !== undefined ? { prompt } : draft?.prompt ? { prompt: draft.prompt } : {}),
         ...(promptDelivery !== undefined ? { promptDelivery } : {}),
@@ -114,6 +121,22 @@ export function useTabAgentMenuLaunch({
       })
       if (!result || 'refused' in result) {
         return false
+      }
+      if (onTabCreated) {
+        if (result.surface.kind !== 'host-published') {
+          onTabCreated(result.surface.tabId)
+        } else {
+          void result.structuredSettlement?.then((outcome) => {
+            if (outcome.kind === 'structured') {
+              onTabCreated(structuredAgentSessionTabId(outcome.sessionId))
+            }
+          })
+          void result.terminalCompletion?.then(({ outcome }) => {
+            if (outcome.status === 'created' && outcome.mirroredTabId) {
+              onTabCreated(outcome.mirroredTabId)
+            }
+          })
+        }
       }
       if (onPromptHandedOff && result.promptDeliveryResult) {
         const outcome = newAgentPromptOutcome({ delivery: result.promptDeliveryResult })
@@ -148,7 +171,9 @@ export function useTabAgentMenuLaunch({
     [
       worktreeId,
       groupId,
+      workspaceExecutionHostId,
       onFocusTerminal,
+      onTabCreated,
       prompt,
       promptDelivery,
       launchSource,

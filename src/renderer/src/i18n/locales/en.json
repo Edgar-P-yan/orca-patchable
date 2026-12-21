@@ -33742,5 +33742,30 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "sessions": {
+    "workspaces": "View workspaces",
+    "view": "View sessions",
+    "title": "Sessions",
+    "start": "New session in {{name}}",
+    "terminal": "Terminal",
+    "add": "Add project",
+    "missing": "This session is no longer available",
+    "up": "Move up",
+    "down": "Move down",
+    "options": "Options for {{name}}",
+    "move": "Move to",
+    "back": "Back to project",
+    "newMenu": "New section…",
+    "name": "Section name",
+    "save": "Save section",
+    "cancel": "Cancel",
+    "new": "New section",
+    "rename": "Rename section",
+    "removed": "Section removed. Sessions stay in their projects.",
+    "remove": "Remove section",
+    "empty": "Start a session or move one here from its menu.",
+    "readError": "Could not read the saved session layout",
+    "writeError": "Session layout could not be saved"
   }
 }

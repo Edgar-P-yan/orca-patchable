@@ -8,7 +8,7 @@ import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/s
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Bell } from 'lucide-react'
+import { Bell, PanelsTopLeft, MessagesSquare } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
@@ -72,11 +72,17 @@ const SidebarHeader = React.memo(function SidebarHeader({
   )
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const inboxShowing = activityInbox && agentsViewActive
-  const sidebarTitle = inboxShowing
-    ? t('appRail.activity', 'Activity')
-    : groupBy === 'repo'
-      ? t('dashboard.sidebar.projects', 'Projects')
-      : t('dashboard.sidebar.workspaces', 'Workspaces')
+  const sessions = sidebarBody === 'sessions'
+  const switchLabel = sessions
+    ? t('sessions.workspaces', 'View workspaces')
+    : t('sessions.view', 'View sessions')
+  const sidebarTitle = sessions
+    ? t('sessions.title', 'Sessions')
+    : inboxShowing
+      ? t('appRail.activity', 'Activity')
+      : groupBy === 'repo'
+        ? t('dashboard.sidebar.projects', 'Projects')
+        : t('dashboard.sidebar.workspaces', 'Workspaces')
   const activityLabel = t(
     agentsViewActive ? 'dashboard.sidebar.closeActivity' : 'dashboard.sidebar.openActivity',
     agentsViewActive ? 'Turn off activity view' : 'View activity'
@@ -97,10 +103,20 @@ const SidebarHeader = React.memo(function SidebarHeader({
   return (
     <SidebarSectionHeader
       title={sidebarTitle}
-      sectionId={inboxShowing ? 'activity' : groupBy === 'repo' ? 'projects' : 'workspaces'}
+      sectionId={
+        sessions
+          ? 'sessions'
+          : inboxShowing
+            ? 'activity'
+            : groupBy === 'repo'
+              ? 'projects'
+              : 'workspaces'
+      }
       reorderable={collapsible}
       fold={fold}
-      tourTarget={groupBy === 'repo' && !inboxShowing ? 'projects-collapse-all' : undefined}
+      tourTarget={
+        groupBy === 'repo' && sidebarBody === 'workspaces' ? 'projects-collapse-all' : undefined
+      }
       // WorktreeList portals the collapse-all toggle here; it owns the rendered project rows.
       titleAccessory={
         <div
@@ -116,6 +132,28 @@ const SidebarHeader = React.memo(function SidebarHeader({
       actions={
         <SidebarHeaderActions
           onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
+          sessions={sessions}
+          viewSwitch={
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  aria-label={switchLabel}
+                  onClick={() => setSidebarBody(sessions ? 'workspaces' : 'sessions')}
+                >
+                  {sessions ? (
+                    <PanelsTopLeft className="size-3.5" />
+                  ) : (
+                    <MessagesSquare className="size-3.5" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                {switchLabel}
+              </TooltipContent>
+            </Tooltip>
+          }
           agentsViewActive={agentsViewActive}
           inboxShowing={inboxShowing}
           activityOptionsTarget={activityOptionsTarget}
