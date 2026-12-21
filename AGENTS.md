@@ -50,3 +50,9 @@ Every change must consider these areas:
 ## Git / GitHub
 
 If changing code around `git`, `gh`, source-control, or review behavior read [`docs/agents-md-refs/git-workflow.md`](./docs/agents-md-refs/git-workflow.md).
+
+# Orca Patchable on macOS
+
+This branch adds a local build and promotion workflow. All the upstream instructions above still apply.
+
+For installation, changes to the user's own Orca, Dev previews, promotion, rollback or upstream updates, read [the Patchable skill](.agents/skills/orca-patchable/SKILL.md) and [the command guide](config/patchable/README.md). Work in the user's clone. The installed snapshots are build output. Leave the running Stable app and its profile alone. The shared distribution keeps upstream application code unchanged. User-requested changes to Orca belong on personal branches.
